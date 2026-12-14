@@ -1,0 +1,34 @@
+name: Atualizar site (GitHub Pages)
+
+# O GitHub Pages publica a branch gh-pages. Este workflow copia a pasta
+# frontend/ para ela sempre que o site muda na main.
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Para usar o servidor Rust: Settings → Secrets and variables → Actions → Variables → API_URL
+      - name: Configurar endereço da API
+        if: ${{ vars.API_URL != '' }}
+        run: |
+          sed -i "s|apiUrl: \"\"|apiUrl: \"${{ vars.API_URL }}\"|" frontend/config.js
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qam "config: API_URL"
+      - name: Publicar frontend/ na gh-pages
+        run: |
+          git subtree split --prefix frontend -b site
+          git push -f origin site:gh-pages

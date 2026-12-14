@@ -66,20 +66,23 @@ docker build -t diario-de-bordo backend
 docker run -p 8080:8080 -v diario-data:/data -e ACCESS_KEY=troque-isto diario-de-bordo
 ```
 
-### 2. Frontend na Vercel (alternativa ao GitHub Pages)
-
-Em [vercel.com/new](https://vercel.com/new), importe o repositório e clique em **Deploy**: o `vercel.json`
-já aponta para a pasta `frontend/`, sem build. Para usar o servidor, edite `frontend/config.js` com a URL da API.
-
 ### 2. Frontend (GitHub Pages)
 
-1. No repositório: **Settings → Pages → Source: GitHub Actions**.
-2. Em **Settings → Secrets and variables → Actions → Variables**, crie `API_URL` com o endereço
-   do backend (ex.: `https://diario-de-bordo.onrender.com`). Outra opção é editar `frontend/config.js`.
-3. Faça push na `main`. O workflow `pages.yml` publica a pasta `frontend/`.
+O site fica em **https://edpl22.github.io/diario-de-bordo**. O GitHub Pages publica a branch `gh-pages`,
+que o workflow `site.yml` atualiza sozinho com a pasta `frontend/` a cada push na `main`.
 
-Cada pessoa também pode apontar o site para outro servidor pelo botão de conexão; a configuração
-fica salva no navegador.
+Para apontar o site para o servidor Rust, crie a variável `API_URL` em
+**Settings → Secrets and variables → Actions → Variables** com o endereço do backend
+(ex.: `https://diario-de-bordo.onrender.com`) e rode o workflow de novo (aba Actions → *Atualizar site* → *Run workflow*).
+Outra opção é editar `frontend/config.js`. Cada pessoa também pode trocar o servidor pelo botão de conexão no site;
+a configuração fica salva no navegador.
+
+Sem servidor, o site funciona em **modo local**: cada navegador guarda os próprios registros.
+
+### Alternativa: Vercel
+
+Em [vercel.com/new](https://vercel.com/new), importe o repositório e clique em **Deploy**: o `vercel.json`
+já aponta para a pasta `frontend/`, sem build.
 
 ## API
 
