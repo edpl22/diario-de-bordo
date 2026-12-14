@@ -67,18 +67,11 @@ docker build -t diario-de-bordo backend
 docker run -p 8080:8080 -v diario-data:/data -e ACCESS_KEY=troque-isto diario-de-bordo
 ```
 
-### 2. Frontend (GitHub Pages)
+### 2. Frontend
 
-O site fica em **https://edpl22.github.io/diario-de-bordo**. O GitHub Pages publica a branch `gh-pages`,
-que o workflow `site.yml` atualiza sozinho com a pasta `frontend/` a cada push na `main`.
-
-Para apontar o site para o servidor Rust, crie a variável `API_URL` em
-**Settings → Secrets and variables → Actions → Variables** com o endereço do backend
-(ex.: `https://diario-de-bordo.onrender.com`) e rode o workflow de novo (aba Actions → *Atualizar site* → *Run workflow*).
-Outra opção é editar `frontend/config.js`. Cada pessoa também pode trocar o servidor pelo botão de conexão no site;
-a configuração fica salva no navegador.
-
-Sem servidor, o site funciona em **modo local**: cada navegador guarda os próprios registros.
+O site em uso fica publicado como página do Claude, com banco compartilhado e sem servidor.
+Para hospedar por conta própria, sirva a pasta `frontend/` em qualquer hospedagem estática
+(GitHub Pages, Vercel) e aponte `frontend/config.js` para o servidor Rust.
 
 ### Alternativa: Vercel
 
