@@ -66,6 +66,11 @@ docker build -t diario-de-bordo backend
 docker run -p 8080:8080 -v diario-data:/data -e ACCESS_KEY=troque-isto diario-de-bordo
 ```
 
+### 2. Frontend na Vercel (alternativa ao GitHub Pages)
+
+Em [vercel.com/new](https://vercel.com/new), importe o repositório e clique em **Deploy**: o `vercel.json`
+já aponta para a pasta `frontend/`, sem build. Para usar o servidor, edite `frontend/config.js` com a URL da API.
+
 ### 2. Frontend (GitHub Pages)
 
 1. No repositório: **Settings → Pages → Source: GitHub Actions**.
