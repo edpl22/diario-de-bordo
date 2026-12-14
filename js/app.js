@@ -1,4 +1,4 @@
-import { api, ApiError, qs, loadSettings, saveSettings } from './api.js';
+import { api, ApiError, qs, loadSettings, saveSettings, inClaude } from './api.js';
 import { LocalServer } from './local.js';
 import {
   $, $$, esc, hhmm, when, fullDate, dayLabel, longDay, toInput, toDateInput, fromInput,
@@ -20,6 +20,7 @@ const state = {
 const TAG_COLORS = ['yellow', 'red', 'blue', 'green', 'orange', 'gray'];
 const firstName = (n) => String(n || '').split(/\s+/)[0];
 const pad5 = (n) => String(n).padStart(5, '0');
+const safeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 
 // ======================================================================
 // Inicialização
@@ -32,10 +33,21 @@ async function boot() {
   const v = location.hash.replace('#', '');
   if (['patio', 'reservas', 'quadro', 'livro', 'cadastros'].includes(v)) state.view = v;
   showView(state.view, false);
+  // mudanças feitas por outras pessoas (modo compartilhado)
+  let pending = false;
+  const refreshSoon = debounce(() => {
+    if ($('#sheet').open) { pending = true; return; }
+    reload(true);
+  }, 400);
+  api.onChange = (err) => {
+    if (err) { toast('A conexão com o banco compartilhado caiu. Recarregue a página.', 'err'); return; }
+    refreshSoon();
+  };
+  $('#sheet').addEventListener('close', () => { if (pending) { pending = false; reload(true); } });
   await connect();
   setInterval(() => {
     if (!$('#sheet').open && document.visibilityState === 'visible' && api.mode !== 'offline') reload(true);
-  }, 30000);
+  }, 60000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !$('#sheet').open && api.mode !== 'offline') reload(true);
   });
@@ -49,10 +61,19 @@ async function connect() {
   if (mode === 'remote') {
     setConn('servidor online', 'ok');
     $('#foot-mode').textContent = `servidor: ${api.base}`;
+  } else if (mode === 'shared') {
+    setConn('compartilhado', 'ok');
+    $('#foot-mode').textContent = 'dados compartilhados com quem tem acesso a esta página';
+  } else if (mode === 'local' && inClaude) {
+    setConn('modo local', 'local');
+    $('#foot-mode').textContent = 'dados salvos neste navegador';
+    banner.innerHTML = `<p><b>Modo demonstração.</b> Entre no Claude com acesso a esta página para usar o diário
+      compartilhado. Por enquanto, o que você registrar fica só neste navegador.</p>`;
+    banner.hidden = false;
   } else if (mode === 'local') {
     setConn('modo local', 'local');
     $('#foot-mode').textContent = 'dados salvos neste navegador';
-    if (!localStorage.getItem('diario.banner.local')) {
+    if (!safeGet('diario.banner.local')) {
       banner.innerHTML = `<p><b>Modo local.</b> Sem servidor configurado, os registros ficam salvos só neste navegador
         (com dados de exemplo). Para a equipe toda usar o mesmo diário, ligue o servidor Rust.</p>
         <span><button class="btn btn-sm" data-act="settings">Configurar servidor</button>
@@ -60,9 +81,12 @@ async function connect() {
       banner.hidden = false;
     }
   } else {
-    setConn('sem servidor', 'err');
+    setConn('sem conexão', 'err');
     $('#foot-mode').textContent = `não foi possível acessar ${api.base}`;
-    banner.innerHTML = `<p><b>Servidor fora do ar.</b> Não foi possível acessar <code>${esc(api.base)}</code>.
+    banner.innerHTML = inClaude
+      ? `<p><b>Sem conexão com o banco compartilhado.</b> Verifique a internet e tente de novo.</p>
+      <span><button class="btn btn-sm" data-act="reconnect">Tentar de novo</button></span>`
+      : `<p><b>Servidor fora do ar.</b> Não foi possível acessar <code>${esc(api.base)}</code>.
       Servidores gratuitos podem levar até um minuto para "acordar".</p>
       <span><button class="btn btn-sm" data-act="reconnect">Tentar de novo</button>
       <button class="btn btn-sm btn-ghost" data-act="settings">Configurar</button></span>`;
@@ -415,7 +439,7 @@ function renderLedger() {
     <span>${done.length ? Math.round(((done.length - late) / done.length) * 100) : 100}% devolvidos no horário</span>`;
 }
 
-function exportCsv() {
+async function exportCsv() {
   const head = ['Nº', 'Placa', 'Modelo', 'Motorista', 'Setor', 'Destino', 'Finalidade', 'Passageiros',
     'Saída prevista', 'Saída real', 'Retorno previsto', 'Retorno real', 'Km saída', 'Km chegada', 'Km rodados',
     'Combustível saída', 'Combustível chegada', 'Situação', 'Observações', 'Ocorrências no retorno'];
@@ -428,10 +452,20 @@ function exportCsv() {
     t.fuel_start != null ? FUEL[t.fuel_start] : '', t.fuel_end != null ? FUEL[t.fuel_end] : '',
     PHASE_LABEL[phase(t)], t.notes, t.return_notes,
   ].map(cell).join(';'));
-  const blob = new Blob(['﻿' + [head.map(cell).join(';'), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const text = '﻿' + [head.map(cell).join(';'), ...lines].join('\r\n');
+  const filename = `diario-de-bordo-${toDateInput(new Date())}.csv`;
+  if (inClaude) {
+    const downloads = await window.claude.use('downloads');
+    if (!downloads) { toast('Download indisponível nesta visualização.', 'warn'); return; }
+    try { await downloads.save({ filename, data: text }); } catch (e) {
+      if (e?.code !== 'declined') toast('Não foi possível baixar o arquivo.', 'err');
+    }
+    return;
+  }
+  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `diario-de-bordo-${toDateInput(new Date())}.csv`;
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -681,12 +715,13 @@ function openStartForm(t) {
       </footer>
     </form>`);
   const form = $('#f-start', body);
+  form.at.addEventListener('input', () => { form.at.dataset.touched = '1'; });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     submitting(form, async () => {
       const fuel = form.querySelector('[name=fuel_start]:checked');
       const saved = await api.post(`/trips/${t.id}/start`, {
-        at: fromInput(form.at.value),
+        at: form.at.dataset.touched ? fromInput(form.at.value) : null,
         odometer_start: form.odometer_start.value === '' ? null : Number(form.odometer_start.value),
         fuel_start: fuel ? Number(fuel.value) : null,
       });
@@ -720,6 +755,7 @@ function openReturnForm(t) {
       </footer>
     </form>`);
   const form = $('#f-return', body);
+  form.at.addEventListener('input', () => { form.at.dataset.touched = '1'; });
   form.odometer_end.addEventListener('input', () => {
     const d = Number(form.odometer_end.value) - (t.odometer_start ?? 0);
     form.km_out.textContent = form.odometer_end.value && t.odometer_start != null
@@ -732,7 +768,7 @@ function openReturnForm(t) {
       if (form.odometer_end.value === '') throw new Error('Informe o km na chegada (painel do veículo).');
       const fuel = form.querySelector('[name=fuel_end]:checked');
       const saved = await api.post(`/trips/${t.id}/finish`, {
-        at: fromInput(form.at.value),
+        at: form.at.dataset.touched ? fromInput(form.at.value) : null,
         odometer_end: Number(form.odometer_end.value),
         fuel_end: fuel ? Number(fuel.value) : null,
         return_notes: form.return_notes.value.trim(),
@@ -907,6 +943,27 @@ function confirmSheet(title, text, okLabel = 'Confirmar') {
 // ---------- Configurações ----------
 
 function openSettings(message = '') {
+  if (inClaude && api.mode !== 'remote') {
+    const text = {
+      shared: '<b>Diário compartilhado.</b> Veículos, pessoas e registros ficam no banco desta página e aparecem na hora para todos que têm acesso. Para outras pessoas registrarem, compartilhe a página com acesso de Colaborador. Quem tem só leitura consulta, mas não registra.',
+      local: '<b>Modo demonstração.</b> Sem acesso ao banco compartilhado, os registros ficam só neste navegador.',
+      offline: '<b>Sem conexão</b> com o banco compartilhado.',
+    }[api.mode];
+    openSheet(`
+      <div class="ficha">
+        ${fichaHead('Configuração', 'Onde ficam os dados')}
+        ${message ? `<p class="form-error">${esc(message)}</p>` : ''}
+        <p class="help">${text}</p>
+        <p class="help">Para hospedar por conta própria (GitHub Pages + servidor Rust), use o código-fonte do projeto.</p>
+        ${api.mode === 'local' ? `<div class="local-tools">
+          <span>Dados locais:</span>
+          <button type="button" class="btn btn-sm" data-local="reset">Restaurar exemplo</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-local="wipe">Apagar tudo</button>
+        </div>` : ''}
+        <footer class="ficha-foot"><button type="button" class="btn btn-go" data-close>Fechar</button></footer>
+      </div>`).firstElementChild.addEventListener('click', localToolsHandler);
+    return;
+  }
   const s = loadSettings();
   const url = s.apiUrl ?? window.DIARIO_CONFIG?.apiUrl ?? '';
   const body = openSheet(`
@@ -934,17 +991,7 @@ function openSettings(message = '') {
       </footer>
     </form>`);
   const form = $('#f-settings', body);
-  form.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-local]');
-    if (!b) return;
-    const wipe = b.dataset.local === 'wipe';
-    const ok = await confirmSheet(wipe ? 'Apagar dados locais' : 'Restaurar exemplo',
-      wipe ? 'Todos os veículos, pessoas e registros salvos neste navegador serão apagados.'
-        : 'Os dados deste navegador serão substituídos pelos dados de exemplo.', wipe ? 'Apagar' : 'Restaurar');
-    if (!ok) return;
-    if (wipe) LocalServer.wipe(); else LocalServer.reset();
-    await connect();
-  });
+  form.addEventListener('click', localToolsHandler);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     submitting(form, async () => {
@@ -953,6 +1000,18 @@ function openSettings(message = '') {
       await connect();
     });
   });
+}
+
+async function localToolsHandler(e) {
+  const b = e.target.closest('[data-local]');
+  if (!b) return;
+  const wipe = b.dataset.local === 'wipe';
+  const ok = await confirmSheet(wipe ? 'Apagar dados locais' : 'Restaurar exemplo',
+    wipe ? 'Todos os veículos, pessoas e registros salvos neste navegador serão apagados.'
+      : 'Os dados deste navegador serão substituídos pelos dados de exemplo.', wipe ? 'Apagar' : 'Restaurar');
+  if (!ok) return;
+  if (wipe) LocalServer.wipe(); else LocalServer.reset();
+  await connect();
 }
 
 // ======================================================================
@@ -1009,7 +1068,7 @@ function bindEvents() {
   const refilter = debounce(() => loadLedger().catch(handleError), 300);
   $('#filters').addEventListener('input', refilter);
   $('#filters').addEventListener('submit', (e) => e.preventDefault());
-  $('#export-csv').addEventListener('click', exportCsv);
+  $('#export-csv').addEventListener('click', () => exportCsv().catch(handleError));
   $('#res-vehicle').addEventListener('change', () => loadReservations().catch(handleError));
 }
 
@@ -1067,7 +1126,7 @@ async function onAction(e) {
       case 'settings': openSettings(); break;
       case 'reconnect': await connect(); break;
       case 'dismiss-banner':
-        localStorage.setItem('diario.banner.local', '1');
+        try { localStorage.setItem('diario.banner.local', '1'); } catch { /* ok */ }
         $('#banner').hidden = true;
         break;
     }
