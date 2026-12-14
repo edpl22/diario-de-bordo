@@ -28,11 +28,11 @@ export class LocalServer {
       if (raw) return JSON.parse(raw);
     } catch { /* recria */ }
     const db = seed();
-    localStorage.setItem(STORE_KEY, JSON.stringify(db));
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); } catch { /* sem armazenamento */ }
     return db;
   }
 
-  save() { localStorage.setItem(STORE_KEY, JSON.stringify(this.db)); }
+  save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(this.db)); } catch { /* sem armazenamento */ } }
 
   static reset() { localStorage.removeItem(STORE_KEY); }
   static wipe() {
@@ -294,9 +294,11 @@ export class LocalServer {
     const t = this.trip(id);
     if (t.status !== 'in_progress') throw bad('Este registro não está em rota.');
     if (b.odometer_end == null || !Number.isFinite(Number(b.odometer_end))) throw bad('Informe o km de chegada.');
-    const at = b.at ? new Date(b.at) : at0;
+    let at = b.at ? new Date(b.at) : at0;
     if (at - at0 > 5 * 60000) throw bad('O horário de retorno não pode estar no futuro.');
-    if (at < new Date(t.actual_departure)) throw bad('O retorno não pode ser antes da saída.');
+    const dep = new Date(t.actual_departure);
+    if (at < dep && dep - at < 60000) at = dep; // formulário tem precisão de minutos
+    if (at < dep) throw bad('O retorno não pode ser antes da saída.');
     if (t.odometer_start != null && b.odometer_end < t.odometer_start) {
       throw bad(`Km de chegada (${b.odometer_end}) menor que o km de saída (${t.odometer_start}).`);
     }

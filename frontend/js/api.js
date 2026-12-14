@@ -1,6 +1,11 @@
 // Cliente da API. Fala com o servidor Rust ou, sem servidor configurado,
 // com a implementação local (localStorage) que segue as mesmas regras.
 import { LocalServer } from './local.js';
+import { SharedServer } from './shared.js';
+
+// Página hospedada pelo Claude: tem banco compartilhado e downloads próprios.
+export const inClaude = typeof window.claude === 'object' && typeof window.claude?.use === 'function';
+const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
 
 const SETTINGS_KEY = 'diario.settings';
 
@@ -17,7 +22,7 @@ export function loadSettings() {
 }
 
 export function saveSettings(s) {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* navegador sem armazenamento */ }
 }
 
 function configuredUrl() {
@@ -27,7 +32,8 @@ function configuredUrl() {
 }
 
 export const api = {
-  mode: 'local',          // 'remote' | 'local' | 'offline'
+  mode: 'local',          // 'remote' | 'shared' | 'local' | 'offline'
+  onChange: null,
   base: '',
   key: '',
   local: null,
@@ -38,8 +44,30 @@ export const api = {
     this.key = settings.accessKey || '';
     let url = configuredUrl().replace(/\/+$/, '');
 
+    // Página do Claude: banco compartilhado entre todos que abrem o link.
+    if (inClaude && !url) {
+      if (this.local instanceof SharedServer) { this.mode = 'shared'; return this.mode; }
+      const store = await within(window.claude.use('db'), 15000);
+      if (store) {
+        try {
+          this.local = await SharedServer.open(store, (e) => this.onChange?.(e));
+          this.mode = 'shared';
+          return this.mode;
+        } catch (e) {
+          console.warn('banco compartilhado indisponível', e);
+          this.mode = 'offline';
+          this.base = 'banco compartilhado';
+          return this.mode;
+        }
+      }
+      // sem banco (visitante sem login, link externo): modo local
+      this.mode = 'local';
+      this.local = new LocalServer();
+      return this.mode;
+    }
+
     // servido pelo próprio backend (cargo run): usa a mesma origem
-    const sameOrigin = !url && location.protocol.startsWith('http') && !location.hostname.endsWith('github.io');
+    const sameOrigin = !url && !inClaude && location.protocol.startsWith('http') && !location.hostname.endsWith('github.io');
     if (sameOrigin) url = location.origin;
 
     if (url) {
@@ -65,7 +93,7 @@ export const api = {
   },
 
   async request(method, path, body) {
-    if (this.mode === 'local') return this.local.handle(method, path, body);
+    if (this.mode === 'local' || this.mode === 'shared') return this.local.handle(method, path, body);
     if (this.mode === 'offline') throw new ApiError(0, { error: 'Sem conexão com o servidor.' });
     const headers = { 'Content-Type': 'application/json' };
     if (this.key) headers['X-Access-Key'] = this.key;

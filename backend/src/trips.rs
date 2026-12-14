@@ -375,12 +375,15 @@ pub fn finish_trip(conn: &mut Connection, id: i64, input: FinishInput) -> AppRes
         return Err(AppError::bad("Este registro não está em rota."));
     }
     validate_fuel(input.fuel_end)?;
-    let at = input.at.unwrap_or(now);
+    let mut at = input.at.unwrap_or(now);
     if at > now + chrono::Duration::minutes(5) {
         return Err(AppError::bad("O horário de retorno não pode estar no futuro."));
     }
     if let Some(dep) = trip.actual_departure.as_deref().and_then(parse_ts) {
-        if at < dep {
+        // o formulário tem precisão de minutos: tolera o mesmo minuto da saída
+        if at < dep && dep - at < chrono::Duration::seconds(60) {
+            at = dep;
+        } else if at < dep {
             return Err(AppError::bad("O retorno não pode ser antes da saída."));
         }
     }
