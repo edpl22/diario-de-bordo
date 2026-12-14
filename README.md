@@ -51,13 +51,14 @@ Testes: `cargo test`.
 
 ## Publicar
 
-### 1. Backend (exemplo: Render)
+### 1. Backend no Render (um clique)
 
-1. Suba este repositório no GitHub.
-2. No [Render](https://render.com): **New → Web Service**, escolha o repositório,
-   *Root directory* `backend`, *Runtime* **Docker**.
-3. Defina `ACCESS_KEY` (uma senha forte) e `ALLOWED_ORIGINS=https://SEU-USUARIO.github.io`.
-4. Adicione um **disco persistente** montado em `/data`. Sem isso, o SQLite é apagado a cada deploy.
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/edpl22/diario-de-bordo)
+
+O `render.yaml` cria o serviço com Docker, disco de 1 GB em `/data` para o SQLite e uma `ACCESS_KEY` gerada.
+Usa o plano **Starter** (o mais barato com disco). No plano gratuito o disco não existe e o banco é
+apagado a cada reinício. Depois do deploy, copie a URL do serviço (ex.: `https://diario-de-bordo.onrender.com`)
+e o valor de `ACCESS_KEY` (aba *Environment*).
 
 O `Dockerfile` funciona igual em Railway, Fly.io ou qualquer servidor com Docker:
 
