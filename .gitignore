@@ -1,0 +1,5 @@
+backend/target/
+*.db
+*.db-shm
+*.db-wal
+.env

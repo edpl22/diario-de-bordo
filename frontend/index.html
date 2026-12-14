@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Diário de Bordo — controle da frota</title>
+  <meta name="description" content="Quem está com o carro, para onde foi e quando volta.">
+  <meta name="theme-color" content="#232320">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="4"/>
+        <circle cx="24" cy="24" r="5" fill="currentColor"/>
+        <path d="M6 22h13M29 22h13M24 29v15" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <h1>Diário de Bordo</h1>
+        <p>saída e retorno dos veículos da frota</p>
+      </div>
+    </div>
+    <div class="punch-clock" aria-live="off">
+      <span id="clock-day">—</span>
+      <strong id="clock-time">--:--</strong>
+    </div>
+    <button class="conn" id="conn" type="button" title="Configurar servidor">
+      <i class="led"></i><span id="conn-label">conectando…</span>
+    </button>
+  </header>
+  <div class="road" aria-hidden="true"></div>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <nav class="tabs" role="tablist" aria-label="Seções">
+    <button role="tab" data-view="patio" aria-selected="true"><b>01</b>Pátio</button>
+    <button role="tab" data-view="reservas"><b>02</b>Reservas</button>
+    <button role="tab" data-view="quadro"><b>03</b>Quadro do dia</button>
+    <button role="tab" data-view="livro"><b>04</b>Livro de registros</button>
+    <button role="tab" data-view="cadastros"><b>05</b>Cadastros</button>
+  </nav>
+
+  <main>
+    <!-- PÁTIO -->
+    <section id="view-patio" class="view" data-view="patio">
+      <div class="view-head">
+        <div class="tally" id="tally"></div>
+        <div class="actions">
+          <button class="btn" data-act="schedule">Reservar carro</button>
+          <button class="btn btn-go" data-act="checkout">Registrar saída</button>
+        </div>
+      </div>
+      <div class="pegboard" id="pegboard"></div>
+    </section>
+
+    <!-- RESERVAS -->
+    <section id="view-reservas" class="view" data-view="reservas" hidden>
+      <div class="view-head">
+        <div>
+          <h2 class="view-title">Próximas reservas</h2>
+          <p class="hint">O carro fica bloqueado no horário reservado. Na hora de sair, use “Retirar”.</p>
+        </div>
+        <div class="actions">
+          <label class="inline">Veículo <select id="res-vehicle"></select></label>
+          <button class="btn btn-go" data-act="schedule">Nova reserva</button>
+        </div>
+      </div>
+      <div id="reservations"></div>
+    </section>
+
+    <!-- QUADRO DO DIA -->
+    <section id="view-quadro" class="view" data-view="quadro" hidden>
+      <div class="view-head">
+        <div class="daynav">
+          <button class="btn btn-icon" data-day="-1" aria-label="Dia anterior">‹</button>
+          <button class="btn" data-day="0">Hoje</button>
+          <button class="btn btn-icon" data-day="1" aria-label="Próximo dia">›</button>
+          <input type="date" id="day-pick" aria-label="Escolher dia">
+          <h2 id="day-title"></h2>
+        </div>
+        <div class="legend">
+          <span><i class="lg lg-scheduled"></i>reservado</span>
+          <span><i class="lg lg-out"></i>em rota</span>
+          <span><i class="lg lg-overdue"></i>atraso</span>
+          <span><i class="lg lg-done"></i>devolvido</span>
+        </div>
+      </div>
+      <p class="hint">Clique numa faixa vazia para reservar o carro naquele horário.</p>
+      <div class="board-wrap" id="board-wrap"><div class="board" id="board"></div></div>
+    </section>
+
+    <!-- LIVRO -->
+    <section id="view-livro" class="view" data-view="livro" hidden>
+      <form class="filters" id="filters" autocomplete="off">
+        <label>Busca<input type="search" name="q" placeholder="destino, pessoa, placa…"></label>
+        <label>Veículo<select name="vehicle_id"></select></label>
+        <label>Motorista<select name="driver_id"></select></label>
+        <label>Situação
+          <select name="status">
+            <option value="">todas</option>
+            <option value="in_progress">em rota</option>
+            <option value="scheduled">reservas</option>
+            <option value="completed">devolvidas</option>
+            <option value="cancelled">canceladas</option>
+          </select>
+        </label>
+        <label>De<input type="date" name="from"></label>
+        <label>Até<input type="date" name="to"></label>
+        <button class="btn" type="button" id="export-csv">Exportar CSV</button>
+      </form>
+      <div class="ledger-wrap">
+        <table class="ledger" id="ledger">
+          <thead>
+            <tr>
+              <th>Nº</th><th>Veículo</th><th>Quem levou</th><th>Destino / finalidade</th>
+              <th>Saída</th><th>Retorno</th><th class="num">Km</th><th>Comb.</th><th>Situação</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="ledger-foot" id="ledger-foot"></p>
+    </section>
+
+    <!-- CADASTROS -->
+    <section id="view-cadastros" class="view" data-view="cadastros" hidden>
+      <div class="files">
+        <div class="file">
+          <div class="file-head">
+            <h2>Veículos</h2>
+            <button class="btn" data-act="new-vehicle">+ Veículo</button>
+          </div>
+          <ul class="cards" id="list-vehicles"></ul>
+        </div>
+        <div class="file">
+          <div class="file-head">
+            <h2>Motoristas</h2>
+            <button class="btn" data-act="new-driver">+ Pessoa</button>
+          </div>
+          <ul class="cards" id="list-drivers"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Diário de Bordo</span>
+    <span id="foot-mode"></span>
+  </footer>
+
+  <dialog id="sheet" class="sheet">
+    <div class="sheet-paper" id="sheet-body"></div>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <datalist id="dl-drivers"></datalist>
+  <datalist id="dl-places"></datalist>
+  <datalist id="dl-purposes"></datalist>
+</body>
+</html>
